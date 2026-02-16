@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Balap Karung Edu PAIdBP Kelas 6 - Final IFP</title>
+<script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+
+<style>
+/* === ANIMASI & EFEK WINNER === */
+#arena { transition: transform 0.8s ease; }
+.camera-zoom { transform: scale(1.1); }
+.winner-glow { filter: drop-shadow(0 0 30px gold); animation: winnerPulse 1s infinite alternate; }
+@keyframes winnerPulse { from{transform: scale(1.1);} to{transform: scale(1.15);} }
+
+body { margin:0; font-family:'Segoe UI', sans-serif; overflow-y:auto; background:black; color: white; }
+.screen { width:100vw; height:100vh; display:none; position:relative; opacity:0; transition:opacity 0.35s ease; }
+.screen.active { display:block; opacity:1; }
+
+/* === PREMIUM FINISH LINE === */
+.finish-line-premium {
+    position: absolute; right: 140px; width: 35px; height: 100%;
+    background: repeating-conic-gradient(#fff 0 25%, #222 0 50%) 0 0/18px 18px;
+    box-shadow: -8px 0 20px rgba(255,215,0,0.4);
+    border-left: 5px solid gold;
+    z-index: 5;
+}
+
+/* === SCOREBOARD PREMIUM === */
+.score-container {
+    position: absolute; top: 15px; left: 25px; display: flex; gap: 12px; z-index: 1000;
+}
+.score-tag {
+    background: rgba(0,0,0,0.75); backdrop-filter: blur(8px); color: #FFD700;
+    padding: 8px 20px; border-radius: 30px; border: 2px solid gold;
+    font-weight: bold; font-size: 1rem; box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+}
+
+/* === START & SELECT SCREEN === */
+#startScreen { display:block; background:url('asset/awal.png') center center no-repeat; background-size: cover; background-color:black; }
+.judulImg { position:absolute; top:30px; left:50%; transform:translateX(-50%); width:80%; max-width:850px; }
+.startBtnImg { position:absolute; bottom:210px; left:50%; transform:translateX(-50%); width:290px; cursor:pointer; transition:0.3s; }
+.infoBtnImg { position:absolute; bottom:70px; left:50%; transform:translateX(-50%); width:150px; cursor:pointer; transition:0.3s; }
+.startBtnImg:hover, .infoBtnImg:hover { transform:translateX(-50%) scale(1.08); filter: brightness(1.2); }
+
+#selectScreen { background:url('asset/bg_game.png') center/cover no-repeat; text-align:center; padding-top:60px; }
+.selectContainer { display:flex; flex-direction:column; align-items:center; gap:35px; margin-top:40px; }
+.selectBtn { width:320px; cursor:pointer; transition:0.3s; }
+.selectBtn:hover { transform:scale(1.1); }
+
+/* === INFO SCREEN PREMIUM === */
+#infoScreen { background:linear-gradient(to bottom,#0d47a1,#000); padding:40px; box-sizing:border-box; overflow-y:auto; }
+.infoBox {
+    max-width:900px; margin:auto; background:rgba(255,255,255,0.08); backdrop-filter:blur(15px);
+    padding:40px; border-radius:25px; text-align:center; border:1px solid rgba(255,255,255,0.2);
+}
+.profileImg { width:180px; border-radius:20px; margin-bottom:20px; box-shadow:0 10px 25px rgba(0,0,0,0.5); border:3px solid gold; }
+.badge { display:inline-block; background:linear-gradient(45deg,#FFD54F,#FF9800); color:black; padding:6px 16px; border-radius:20px; font-size:13px; font-weight:bold; margin:4px; }
+
+/* === GAME LAYOUT (IFP OPTIMIZED) === */
+#gameScreen { flex-direction:column; background:url('asset/bg_game.png') center/cover no-repeat; }
+
+#arena { 
+    flex: 5; /* Area Permainan Lebih Luas */
+    position:relative; 
+    overflow:hidden; 
+}
+
+#questionsArea {
+    flex: 1.2; /* Area Soal Lebih Ramping */
+    display: flex; gap: 12px; padding: 12px 20px;
+    background: linear-gradient(to bottom, rgba(255,255,255,0.95), #f1f3f5);
+    border-top: 6px solid gold; box-shadow: 0 -10px 25px rgba(0,0,0,0.2);
+}
+
+.questionCard {
+    flex: 1; background: white; border-radius: 18px; padding: 15px;
+    display: flex; flex-direction: column; border: 1px solid #ddd;
+    box-shadow: 0 4px 8px rgba(0,0,0,0.05);
+}
+.player-lbl { font-size: 11px; font-weight: 800; color: #1E88E5; background: #E3F2FD; padding: 4px 10px; border-radius: 8px; align-self: start; margin-bottom: 8px; }
+.q-text { font-size: 14px; font-weight: bold; margin-bottom: 10px; color: #333; height: 45px; overflow-y: auto; line-height: 1.3; }
+
+.optionBtn {
+    margin: 4px 0; padding: 12px; border: none; border-radius: 10px;
+    cursor: pointer; background: linear-gradient(135deg, #1E88E5, #1565C0);
+    color: white; font-weight: bold; font-size: 13px; transition: 0.2s;
+    text-align: left; box-shadow: 0 3px 0 #0d47a1;
+}
+.optionBtn:active { transform: translateY(3px); box-shadow: none; }
+.optionBtn:disabled { opacity: 0.5; }
+
+/* === PLAYER & ELEMENTS === */
+.player { position:absolute; height:135px; transition:left 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275); z-index:10; }
+.player.jump { animation: jumpAnim 0.5s ease; }
+@keyframes jumpAnim { 0%,100%{transform:translateY(0);} 50%{transform:translateY(-80px);} }
+.player.fall { animation: fallAnim 0.5s forwards; }
+@keyframes fallAnim { 0%{transform:rotate(0);} 100%{transform:rotate(90deg);} }
+.shadow { position:absolute; width:90px; height:18px; background:rgba(0,0,0,0.3); border-radius:50%; filter:blur(3px); transition:left 0.4s ease; }
+
+.controls { position:absolute; top:20px; right:25px; z-index:9999; display:flex; gap:12px; }
+.controlBtn { width:50px; height:50px; border-radius:50%; border:none; cursor:pointer; background:rgba(0,0,0,0.7); color:white; font-size:22px; }
+
+/* === RESULT SCREEN === */
+.resultOverlay {
+    position:absolute; top:0; left:0; width:100%; height:100%;
+    background: linear-gradient(135deg, #0d47a1, #000);
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    z-index: 10000; animation: fadeIn 0.5s ease;
+}
+@keyframes fadeIn { from{opacity:0;} to{opacity:1;} }
+.resultCard {
+    background: rgba(255,255,255,0.12); backdrop-filter: blur(15px);
+    padding: 25px 40px; border-radius: 20px; margin: 10px; border: 1px solid rgba(255,255,255,0.2);
+    min-width: 350px; text-align: center;
+}
+.rank1 { border: 3px solid gold; transform: scale(1.05); }
+</style>
+</head>
+
+<body>
+
+<audio id="bgm" src="asset/backsound.mp3" loop></audio>
+
+<div class="controls">
+    <button class="controlBtn" title="Beranda" onclick="goHome()">🏠</button>
+    <button class="controlBtn" title="Fullscreen" onclick="toggleZoom()">🔍</button>
+    <button class="controlBtn" title="Musik" onclick="toggleAudio()">🔊</button>
+</div>
+
+<div id="startScreen" class="screen active">
+    <img src="asset/judul.png" class="judulImg">
+    <img src="asset/tb-mulai.png" class="startBtnImg" onclick="openSelect()">
+    <img src="asset/tb-info.png" class="infoBtnImg" onclick="showInfo()">
+</div>
+
+<div id="selectScreen" class="screen">
+    <div class="selectContainer">
+        <img src="asset/tb-pilih.png" width="450">
+        <div style="display:flex; gap:20px;">
+            <img src="asset/2p.png" class="selectBtn" onclick="startGame(2)">
+            <img src="asset/3p.png" class="selectBtn" onclick="startGame(3)">
+            <img src="asset/4p.png" class="selectBtn" onclick="startGame(4)">
+        </div>
+    </div>
+</div>
+
+<div id="infoScreen" class="screen">
+    <div class="infoBox">
+        <img src="asset/profil.png" class="profileImg">
+        <h2 style="color:gold; margin:0; font-size:28px;">Kemas Sudirman</h2>
+        <div style="margin:15px 0;">
+            <span class="badge">Duta Teknologi Kemendikdasmen</span>
+            <span class="badge">Guru PAIdBP SDN 51/IX Setiris</span>
+        </div>
+        <p style="font-size:16px; opacity:0.9; line-height:1.6;">Balap Karung Edu PAIdBP merupakan media pembelajaran interaktif berbasis game edukatif untuk siswa kelas 2 Semester 2. Media ini memadukan unsur permainan tradisional dengan pendekatan digital untuk meningkatkan motivasi siswa.</p>
+        <button onclick="goHome()" style="margin-top:20px; padding:12px 40px; border-radius:10px; border:none; background:#f44336; color:white; cursor:pointer; font-weight:bold; font-size:16px;">TUTUP</button>
+    </div>
+</div>
+
+<div id="gameScreen" class="screen">
+    <div id="arena"></div>
+    <div id="questionsArea"></div>
+</div>
+
+<script src="soal.js"></script>
+
+<script>
+let players = [];
+let arena;
+let gameSelesai = false;
+
+function switchScreen(targetId){
+    document.querySelectorAll(".screen").forEach(s => {
+        s.classList.remove("active");
+        s.style.display = "none";
+    });
+    let target = document.getElementById(targetId);
+    target.style.display = (targetId === "gameScreen") ? "flex" : "block";
+    setTimeout(() => target.classList.add("active"), 50);
+}
+
+function openSelect(){ switchScreen("selectScreen"); }
+function showInfo(){ switchScreen("infoScreen"); }
+function goHome(){ location.reload(); }
+
+function toggleZoom(){
+    if(!document.fullscreenElement) document.documentElement.requestFullscreen();
+    else document.exitFullscreen();
+}
+
+function toggleAudio(){
+    let bgm = document.getElementById("bgm");
+    bgm.paused ? bgm.play().catch(() => {}) : bgm.pause();
+}
+
+function shuffle(arr){ return arr.sort(() => Math.random() - 0.5); }
+
+/* ================= GAME ENGINE ================= */
+
+function startGame(jumlah){
+    switchScreen("gameScreen");
+    let bgm = document.getElementById("bgm");
+    bgm.play().catch(e => console.log("Audio play blocked by browser"));
+    setupGame(jumlah);
+}
+
+function setupGame(jumlah){
+    arena = document.getElementById("arena");
+    let qArea = document.getElementById("questionsArea");
+    arena.innerHTML = ""; qArea.innerHTML = "";
+    players = []; gameSelesai = false;
+
+    let soal = shuffle([...bankSoal]);
+    let soalIndex = 0;
+    let laneHeight = arena.clientHeight / jumlah;
+
+    // Finish Line
+    let finishLine = document.createElement("div");
+    finishLine.className = "finish-line-premium";
+    arena.appendChild(finishLine);
+
+    // Scoreboard
+    let scoreContainer = document.createElement("div");
+    scoreContainer.className = "score-container";
+    arena.appendChild(scoreContainer);
+
+    function updateScores(){
+        scoreContainer.innerHTML = players.map((p,i) => `<div class="score-tag">P${i+1}: ${p.score}</div>`).join("");
+    }
+
+    for(let i=0; i<jumlah; i++){
+        let laneTop = laneHeight * i;
+        if(i > 0){
+            let line = document.createElement("div");
+            line.style.cssText = `position:absolute; top:${laneTop}px; width:100%; height:2px; background:rgba(255,255,255,0.15);`;
+            arena.appendChild(line);
+        }
+
+        let pImg = document.createElement("img");
+        pImg.src = `asset/pemain${i+1}.png`;
+        pImg.className = "player";
+        pImg.style.left = "50px";
+        pImg.style.top = (laneTop + laneHeight/2 - 65) + "px";
+        arena.appendChild(pImg);
+
+        let shd = document.createElement("div");
+        shd.className = "shadow";
+        shd.style.left = "60px";
+        shd.style.top = (laneTop + laneHeight/2 + 45) + "px";
+        arena.appendChild(shd);
+
+        players.push({ el: pImg, pos: 50, shadow: shd, score: 0, benar: 0, salah: 0 });
+    }
+    updateScores();
+
+    function tampilSoal(){
+        if(gameSelesai) return;
+        qArea.innerHTML = "";
+
+        for(let idx=0; idx<jumlah; idx++){
+            if(soalIndex >= soal.length) { soalIndex = 0; soal = shuffle([...bankSoal]); }
+            let s = soal[soalIndex++];
+
+            let card = document.createElement("div");
+            card.className = "questionCard";
+            card.innerHTML = `<div class="player-lbl">PEMAIN ${idx+1}</div><div class="q-text">${s.q}</div>`;
+
+            s.o.forEach((opt, i) => {
+                let btn = document.createElement("button");
+                btn.className = "optionBtn";
+                btn.innerText = opt;
+                btn.onclick = function(){
+                    if(gameSelesai) return;
+                    let p = players[idx];
+                    card.querySelectorAll("button").forEach(b => b.disabled = true);
+                    
+                    p.el.classList.remove("jump", "fall");
+                    void p.el.offsetWidth;
+
+                    if(i === s.a){
+                        p.score += 10; p.benar++;
+                        p.el.classList.add("jump");
+                        p.pos += 110;
+                        p.el.style.left = p.pos + "px";
+                        p.shadow.style.left = (p.pos + 10) + "px";
+                        
+                        if((p.el.offsetLeft + p.el.offsetWidth) >= finishLine.offsetLeft){
+                            gameSelesai = true;
+                            p.el.classList.add("winner-glow");
+                            arena.classList.add("camera-zoom");
+                            setTimeout(tampilkanHasil, 1200);
+                            return;
+                        }
+                    } else {
+                        p.score -= 5; p.salah++;
+                        p.el.classList.add("fall");
+                        setTimeout(() => p.el.classList.remove("fall"), 800);
+                    }
+                    updateScores();
+                    setTimeout(() => { if(!gameSelesai) tampilSoal(); }, 1000);
+                };
+                card.appendChild(btn);
+            });
+            qArea.appendChild(card);
+        }
+    }
+    tampilSoal();
+}
+
+function tampilkanHasil(){
+    let ranking = [...players].sort((a,b) => b.score - a.score);
+    let overlay = document.createElement("div");
+    overlay.className = "resultOverlay";
+    
+    let html = `<h1 style="color:gold; font-size:45px; margin-bottom:30px; text-shadow:0 5px 15px rgba(0,0,0,0.5);">🏆 HASIL AKHIR 🏆</h1>`;
+    ranking.forEach((p, i) => {
+        html += `<div class="resultCard ${i===0 ? 'rank1' : ''}">
+                    <h2 style="margin:0; font-size:24px;">Rank ${i+1} - Pemain ${players.indexOf(p)+1}</h2>
+                    <p style="font-size:18px; color:#FFD54F; margin:10px 0;">Skor: ${p.score} pts | Benar: ${p.benar}</p>
+                 </div>`;
+    });
+    html += `<button onclick="location.reload()" style="margin-top:40px; padding:15px 60px; font-size:18px; border-radius:15px; border:none; background:gold; color:black; font-weight:bold; cursor:pointer;">MAIN LAGI</button>`;
+    
+    overlay.innerHTML = html;
+    arena.appendChild(overlay);
+    confetti({ particleCount: 250, spread: 120, origin: { y: 0.6 } });
+}
+
+window.onload = function(){
+    let start = document.getElementById("startScreen");
+    start.style.display="block";
+    setTimeout(() => start.classList.add("active"), 10);
+};
+</script>
+</body>
+</html>
